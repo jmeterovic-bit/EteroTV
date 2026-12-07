@@ -13,6 +13,8 @@ import 'package:eterotv/sync/sync_service.dart';
 import 'package:eterotv/ui/i18n.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
@@ -42,6 +44,26 @@ class _SignedIn extends GoogleAuth {
   _SignedIn() : super(store: _NoStore());
   @override
   bool get signedIn => true;
+}
+
+class _Token extends _SignedIn {
+  @override
+  Future<String> accessToken() async => 'token';
+}
+
+/// A Drive that cannot be reached, like a Wi-Fi cut.
+class _Unreachable implements RemoteStore {
+  int calls = 0;
+  @override
+  Future<List<RemoteFile>> list() async {
+    calls++;
+    throw SyncNetworkException(const SocketException('The semaphore timeout period has expired'));
+  }
+
+  @override
+  Future<String> read(RemoteFile f) async => '';
+  @override
+  Future<void> write(String name, String content, {RemoteFile? existing}) async {}
 }
 
 class _NoStore implements TokenStore {
@@ -305,5 +327,63 @@ void main() {
     expect(rows.single.profile, defaultProfile);
     expect(rows.single.favorite, isTrue);
     await db.db.close();
+  });
+
+  group('network failures', () {
+    const noWait = [Duration.zero, Duration.zero];
+
+    test('Drive tries again after a timeout and then succeeds', () async {
+      var calls = 0;
+      final client = MockClient((req) async {
+        calls++;
+        if (calls < 3) throw http.ClientException('SocketException: The semaphore timeout period has expired');
+        return http.Response('{"files":[{"id":"1","name":"eterotv-device-A.json"}]}', 200);
+      });
+      final files = await DriveStore(_Token(), client: client, retryDelays: noWait).list();
+      expect(calls, 3);
+      expect(files.single.name, 'eterotv-device-A.json');
+    });
+
+    test('Drive gives up after 3 tries with a network error', () async {
+      var calls = 0;
+      final client = MockClient((req) async {
+        calls++;
+        throw const SocketException('down');
+      });
+      await expectLater(
+        DriveStore(_Token(), client: client, retryDelays: noWait).list(),
+        throwsA(isA<SyncNetworkException>()),
+      );
+      expect(calls, 3);
+    });
+
+    test('Drive tries again when Google is busy (503), not on 403', () async {
+      var calls = 0;
+      final busy = MockClient((req) async => http.Response('', ++calls < 2 ? 503 : 200, request: req));
+      await DriveStore(_Token(), client: busy, retryDelays: noWait).list().catchError((_) => <RemoteFile>[]);
+      expect(calls, 2);
+      calls = 0;
+      final denied = MockClient((req) async {
+        calls++;
+        return http.Response('', 403);
+      });
+      await expectLater(
+        DriveStore(_Token(), client: denied, retryDelays: noWait).list(),
+        throwsA(isA<DriveException>()),
+      );
+      expect(calls, 1);
+    });
+
+    test('sync shows a clear message and schedules a retry', () async {
+      final a = await device('A');
+      final drive = _Unreachable();
+      final sync = SyncService(a, auth: _SignedIn(), remote: drive);
+      await sync.syncNow();
+      expect(sync.offline, isTrue);
+      expect(sync.error, isNot(contains('semaphore')));
+      expect(sync.error, contains('Sincronizar'));
+      expect(sync.nextRetry, isNotNull);
+      sync.dispose();
+    });
   });
 }

@@ -107,6 +107,10 @@ const en = <String, String>{
   'Favoritos': 'Favorites',
   'Ficha': 'Details',
   'Francés': 'French',
+  'Sin conexión con Google Drive.': 'No connection to Google Drive.',
+  'No hubo conexión con Google Drive. Lo intentará de nuevo sola en {0} min, o toca Sincronizar.':
+      'Couldn\'t reach Google Drive. It will try again by itself in {0} min, or tap Sync.',
+  'Sin conexión, se reintentará': 'Offline, will retry',
   'Google Drive respondió {0}.': 'Google Drive answered {0}.',
   'Google cerró la sesión. Conéctalo de nuevo en Ajustes.': 'Google closed the session. Connect it again in Settings.',
   'Google conectado.': 'Google connected.',

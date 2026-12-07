@@ -6,6 +6,7 @@ import 'package:flutter/widgets.dart';
 import '../state/app_state.dart';
 import 'drive_store.dart';
 import 'google_auth.dart';
+import '../ui/i18n.dart';
 
 /// Keeps "my library" the same on every device through Google Drive.
 ///
@@ -32,7 +33,16 @@ class SyncService extends ChangeNotifier {
   DateTime? lastSync;
   int lastDevices = 0;
 
+  /// Waits before trying again by itself after a network failure.
+  static const retryAfter = [Duration(minutes: 1), Duration(minutes: 3), Duration(minutes: 5)];
+
+  /// True when the last failure was the network: it retries by itself.
+  bool offline = false;
+  DateTime? nextRetry;
+  int _failures = 0;
+
   Timer? _soon;
+  Timer? _retry;
   Timer? _periodic;
   bool _again = false;
   AppLifecycleListener? _life;
@@ -51,6 +61,7 @@ class SyncService extends ChangeNotifier {
   @override
   void dispose() {
     _soon?.cancel();
+    _retry?.cancel();
     _periodic?.cancel();
     _life?.dispose();
     super.dispose();
@@ -70,6 +81,8 @@ class SyncService extends ChangeNotifier {
     }
     syncing = true;
     error = null;
+    _retry?.cancel();
+    nextRetry = null;
     notifyListeners();
     try {
       do {
@@ -77,8 +90,22 @@ class SyncService extends ChangeNotifier {
         await _round();
       } while (_again);
       lastSync = DateTime.now();
+      offline = false;
+      _failures = 0;
     } catch (e) {
-      error = e.toString();
+      offline = isNetworkError(e);
+      if (offline) {
+        // Usually a short cut (Wi-Fi, PC waking up, VPN): try again soon.
+        final wait = retryAfter[_failures.clamp(0, retryAfter.length - 1)];
+        _failures++;
+        nextRetry = DateTime.now().add(wait);
+        _retry = Timer(wait, syncNow);
+        error = tr('No hubo conexión con Google Drive. Lo intentará de nuevo sola en {0} min, o toca Sincronizar.', [
+          wait.inMinutes,
+        ]);
+      } else {
+        error = e.toString();
+      }
     } finally {
       syncing = false;
       notifyListeners();
@@ -125,6 +152,10 @@ class SyncService extends ChangeNotifier {
     await auth.signOut();
     lastSync = null;
     error = null;
+    offline = false;
+    _failures = 0;
+    _retry?.cancel();
+    nextRetry = null;
     notifyListeners();
   }
 

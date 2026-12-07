@@ -1,5 +1,8 @@
 # Cambios
 
+## 2.5.1
+- Sincronización con Google Drive: si la red falla un momento (Wi-Fi que se corta, el PC que despierta, una VPN que no deja pasar a Google), cada pedido se intenta 3 veces antes de rendirse, y luego la app vuelve a probar sola en 1, 3 y 5 minutos. Ajustes muestra «Sin conexión, se reintentará» con un mensaje claro en vez del error técnico de Windows («semaphore timeout», errno 121). Sincronizar sigue probando al instante.
+
 ## 2.5.0
 - TV en vivo: la barra del reproductor dice si estás «EN VIVO» (punto rojo) o cuántos segundos vas atrasado («12 s detrás del vivo»). El atraso aparece cuando el canal se traba y sigue, o cuando lo pausas: lo que sigue llegando queda guardado y se ve más tarde.
 - Botón «Ir al vivo» en la barra de los canales: salta a lo último que llegó del servidor. No puede adelantarse al proveedor, porque el atraso de su retransmisión respecto a la señal original no se puede medir.
