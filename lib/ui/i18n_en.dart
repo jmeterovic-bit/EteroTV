@@ -412,4 +412,10 @@ const en = <String, String>{
       '{0} did not accept the video. Does it have the same IPTV account?',
   'El video no empezó en {0}. Sigue aquí.': 'The video did not start on {0}. It keeps playing here.',
   '{0} no respondió a tiempo. Sigue aquí.': '{0} did not answer in time. It keeps playing here.',
+  'Mostrar sobre otras apps': 'Display over other apps',
+  'Este aparato no tiene la pantalla para dar ese permiso (pasa en Fire TV). El script de instalación desde el PC lo da solo: vuelve a instalar EteroTV con él.': 'This device has no screen to grant that permission (it happens on Fire TV). The install script from the PC grants it: install EteroTV again with it.',
+  'Recibir «Seguir viendo en…» en segundo plano': 'Receive «Keep watching on…» in the background',
+  'Falta el permiso «Mostrar sobre otras apps». Toca para darlo.':
+      'The «Display over other apps» permission is missing. Tap to grant it.',
+  'Este aparato aparece en la lista de los otros aunque EteroTV no esté en pantalla, y se pone delante al recibir el video. Si Android cerró la app, no aparece.': 'This device shows in the others\' list even when EteroTV is not on screen, and comes to the front when it gets the video. If Android closed the app, it does not show.',
 };

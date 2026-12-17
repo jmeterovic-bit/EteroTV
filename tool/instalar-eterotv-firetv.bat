@@ -85,6 +85,9 @@ if errorlevel 1 (
   pause
   exit /b 1
 )
+rem Permiso "Mostrar sobre otras apps": recibir "Seguir viendo en..." con EteroTV en segundo plano
+rem ^(Fire TV no tiene pantalla para darlo^).
+"%ADB%" -s !IP!:5555 shell appops set com.jmeterovic.eterotv SYSTEM_ALERT_WINDOW allow >nul 2>nul
 "%ADB%" disconnect !IP!:5555 >nul 2>nul
 echo.
 echo Listo. EteroTV ya esta en el televisor ^(en Fire TV: Apps ^> Tus aplicaciones^).

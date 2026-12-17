@@ -1712,6 +1712,17 @@ class AppState extends ChangeNotifier {
   /// next episode.
   void markHandedOff() => _handedOff = true;
 
+  static const _bgKey = 'handoffInBackground';
+
+  /// Android: receive «Seguir viendo en…» with EteroTV in the background
+  /// (2.6.1, per device; needs «Display over other apps»).
+  bool get receiveInBackground => prefs.getBool(_bgKey) ?? false;
+
+  Future<void> setReceiveInBackground(bool v) async {
+    await prefs.setBool(_bgKey, v);
+    notifyListeners();
+  }
+
   /// The profile a device sent, when this device has it too.
   bool hasProfile(String id) => profiles.any((p) => p.id == id);
 

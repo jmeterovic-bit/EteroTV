@@ -1,5 +1,9 @@
 # Cambios
 
+## 2.6.1
+- «Seguir viendo en…» con EteroTV en segundo plano (Android): nueva opción en Ajustes → Reproductor, «Recibir «Seguir viendo en…» en segundo plano». Con ella, la TV o el celular aparecen en la lista de los otros aparatos aunque EteroTV no esté en pantalla, y se ponen delante solos al recibir el video. Necesita el permiso de Android «Mostrar sobre otras apps»: la opción abre esa pantalla. En la Fire TV, que no tiene esa pantalla, lo da el script de instalación desde el PC (hay que volver a instalar con él).
+- Si Android cerró EteroTV por llevar mucho rato en segundo plano, el aparato no aparece hasta que se vuelva a abrir.
+
 ## 2.6.0
 - «Seguir viendo en…»: botón nuevo en la barra del reproductor (ícono de transmitir). Muestra los otros aparatos de la casa con EteroTV abierto (TV, celular o PC); al elegir uno, el video empieza allá en el mismo punto (5 s antes, como «Continuar viendo») y con el mismo perfil, y aquí se corta en cuanto empieza allá. Si allá no empieza, aquí sigue. Sirve para películas, capítulos y canales en vivo.
 - Solo se ven y se aceptan aparatos con la misma cuenta IPTV: los mensajes van cifrados con una clave que sale de la cuenta, que no viaja por la red. Un celular o TV con EteroTV en segundo plano no aparece en la lista; el PC sí, y su ventana se pone delante al recibir el video.
