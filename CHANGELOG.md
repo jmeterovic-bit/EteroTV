@@ -1,5 +1,11 @@
 # Cambios
 
+## 2.6.0
+- «Seguir viendo en…»: botón nuevo en la barra del reproductor (ícono de transmitir). Muestra los otros aparatos de la casa con EteroTV abierto (TV, celular o PC); al elegir uno, el video empieza allá en el mismo punto (5 s antes, como «Continuar viendo») y con el mismo perfil, y aquí se corta en cuanto empieza allá. Si allá no empieza, aquí sigue. Sirve para películas, capítulos y canales en vivo.
+- Solo se ven y se aceptan aparatos con la misma cuenta IPTV: los mensajes van cifrados con una clave que sale de la cuenta, que no viaja por la red. Un celular o TV con EteroTV en segundo plano no aparece en la lista; el PC sí, y su ventana se pone delante al recibir el video.
+- La primera vez que se abre la 2.6.0 en el PC, Windows puede preguntar si deja que EteroTV use la red: hay que permitirlo (redes privadas) para que el PC aparezca en la lista de los demás.
+- Windows, «Ventana pequeña encima»: ahora es solo la imagen, sin barra de título ni bordes. Se mueve arrastrando el video, la rueda del mouse la agranda o achica (sin cambiar la forma) y doble clic o Esc vuelve al tamaño normal.
+
 ## 2.5.1
 - Sincronización con Google Drive: si la red falla un momento (Wi-Fi que se corta, el PC que despierta, una VPN que no deja pasar a Google), cada pedido se intenta 3 veces antes de rendirse, y luego la app vuelve a probar sola en 1, 3 y 5 minutos. Ajustes muestra «Sin conexión, se reintentará» con un mensaje claro en vez del error técnico de Windows («semaphore timeout», errno 121). Sincronizar sigue probando al instante.
 

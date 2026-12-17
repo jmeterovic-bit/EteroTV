@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/gestures.dart' show PointerScrollEvent;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:media_kit/media_kit.dart';
@@ -167,6 +168,14 @@ class OwnPlayer extends VlcLauncher {
   /// channels that do not work).
   void Function(bool ok)? nextHealth;
 
+  /// For the next video: told once when it starts to play (2.6.0, so the
+  /// device that sent it with «Seguir viendo en…» can stop).
+  VoidCallback? nextStarted;
+
+  /// «Seguir viendo en…» (2.6.0): shows the devices and, once the video
+  /// plays on the one chosen, calls [close]. Null hides the button.
+  Future<void> Function(BuildContext context, VoidCallback close)? onHandoff;
+
   /// A video is on screen.
   bool get isOpen => _close != null;
 
@@ -196,8 +205,10 @@ class OwnPlayer extends VlcLauncher {
     _miniNext = false;
     final epg = nextEpg;
     final health = nextHealth;
+    final started = nextStarted;
     nextEpg = null;
     nextHealth = null;
+    nextStarted = null;
     final nav = navigatorKey.currentState;
     if (nav == null) return null;
     final done = Completer<PlayResult?>();
@@ -223,6 +234,8 @@ class OwnPlayer extends VlcLauncher {
             },
             epg: epg,
             onHealth: health,
+            onStarted: started,
+            onHandoff: onHandoff,
             onProgress: onProgress,
             startMini: mini,
             onMiniAtEnd: (m) => _miniNext = m,
@@ -254,6 +267,8 @@ class OwnPlayerScreen extends StatefulWidget {
     this.onAudioDelay,
     this.epg,
     this.onHealth,
+    this.onStarted,
+    this.onHandoff,
     this.onProgress,
     this.onOpen,
     this.onDone,
@@ -286,6 +301,12 @@ class OwnPlayerScreen extends StatefulWidget {
 
   /// Live channels: whether it opened (once: it played, or it never started).
   final void Function(bool ok)? onHealth;
+
+  /// Told once, when the video starts to move.
+  final VoidCallback? onStarted;
+
+  /// «Seguir viendo en…»: see [OwnPlayer.onHandoff].
+  final Future<void> Function(BuildContext context, VoidCallback close)? onHandoff;
   final void Function(int positionSecs, int lengthSecs)? onProgress;
 
   /// Gets the function that closes the screen (for [OwnPlayer.stop]).
@@ -462,6 +483,7 @@ class _OwnPlayerScreenState extends State<OwnPlayerScreen> {
           if (p > Duration.zero && !_started) {
             _started = true;
             _health(true);
+            widget.onStarted?.call();
           }
           if (p != _lastMoved) {
             _lastMoved = p;
@@ -848,11 +870,19 @@ class _OwnPlayerScreenState extends State<OwnPlayerScreen> {
     _Action(Icons.subtitles, tr('Audio y subtítulos'), _chooseTracks),
     _Action(Icons.settings, tr('Tamaño de los subtítulos'), _chooseSubSize),
     _Action(Icons.av_timer, tr('Sincronizar el audio'), _chooseAudioDelay),
+    if (widget.onHandoff != null) _Action(Icons.cast, tr('Seguir viendo en…'), _handOff),
     if (!touch) _Action(Icons.fullscreen, tr('Pantalla completa'), _toggleFullscreen),
     if (Platform.isWindows) _Action(Icons.picture_in_picture_alt, tr('Ventana pequeña encima'), _toggleMini),
   ];
 
   int get _playIndex => _live ? 0 : 1;
+
+  /// «Seguir viendo en…»: the bar stays while the devices are listed.
+  Future<void> _handOff() async {
+    _hideTimer?.cancel();
+    await widget.onHandoff?.call(context, close);
+    if (mounted && !_closing) _showOverlay();
+  }
 
   KeyEventResult _onKey(FocusNode _, KeyEvent e) {
     final k = e.logicalKey;
@@ -1122,67 +1152,77 @@ class _OwnPlayerScreenState extends State<OwnPlayerScreen> {
                   _showOverlay();
                 },
           cursor: _overlay ? SystemMouseCursors.basic : SystemMouseCursors.none,
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              // Subtitles also show in a small window, at a size that can be
-              // read there (Jose, 2026-11-20).
-              Video(
-                controller: _video,
-                controls: NoVideoControls,
-                subtitleViewConfiguration: _small
-                    ? _subSize.compact(MediaQuery.sizeOf(context).height)
-                    : _subSize.configuration,
-              ),
-              // Phone: tap shows the bar, double tap on a side jumps 10 s
-              // (like VLC). Windows: click pauses, double click is full screen.
-              Row(
-                children: [
-                  for (final side in [-1, 0, 1])
-                    Expanded(
-                      child: GestureDetector(
-                        behavior: HitTestBehavior.opaque,
-                        onTap: () {
-                          _keys = false;
-                          touch ? _toggleOverlay() : _playPause();
-                        },
-                        onDoubleTap: !touch
-                            ? (_mini ? _toggleMini : _toggleFullscreen)
-                            : side == 0
-                            ? _playPause
-                            : () => _seekBy(side < 0 ? -_step : _step),
+          // Small window without borders (2.6.0): the mouse wheel changes its size.
+          child: Listener(
+            onPointerSignal: (e) {
+              if (_mini && e is PointerScrollEvent && e.scrollDelta.dy != 0) {
+                WinMini.resizeBy(e.scrollDelta.dy < 0 ? 1.1 : 1 / 1.1);
+              }
+            },
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                // Subtitles also show in a small window, at a size that can be
+                // read there (Jose, 2026-11-20).
+                Video(
+                  controller: _video,
+                  controls: NoVideoControls,
+                  subtitleViewConfiguration: _small
+                      ? _subSize.compact(MediaQuery.sizeOf(context).height)
+                      : _subSize.configuration,
+                ),
+                // Phone: tap shows the bar, double tap on a side jumps 10 s
+                // (like VLC). Windows: click pauses, double click is full screen.
+                Row(
+                  children: [
+                    for (final side in [-1, 0, 1])
+                      Expanded(
+                        child: GestureDetector(
+                          behavior: HitTestBehavior.opaque,
+                          onTap: () {
+                            _keys = false;
+                            touch ? _toggleOverlay() : _playPause();
+                          },
+                          // Small window without borders: dragging the video moves it.
+                          onPanStart: _mini && !touch ? (_) => WinMini.startDrag() : null,
+                          onDoubleTap: !touch
+                              ? (_mini ? _toggleMini : _toggleFullscreen)
+                              : side == 0
+                              ? _playPause
+                              : () => _seekBy(side < 0 ? -_step : _step),
+                        ),
+                      ),
+                  ],
+                ),
+                if ((_buffering || _reconnecting) && error == null) const Center(child: CircularProgressIndicator()),
+                if (_reconnecting && !_signalLost)
+                  Align(
+                    alignment: const Alignment(0, 0.3),
+                    child: Text(tr('Reconectando…'), style: const TextStyle(color: Colors.white, fontSize: 18)),
+                  ),
+                if (error != null)
+                  Center(
+                    child: Padding(
+                      padding: const EdgeInsets.all(24),
+                      child: Text(
+                        tr('No se pudo reproducir: {0}', [error]),
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(color: Colors.white, fontSize: 18),
                       ),
                     ),
-                ],
-              ),
-              if ((_buffering || _reconnecting) && error == null) const Center(child: CircularProgressIndicator()),
-              if (_reconnecting && !_signalLost)
-                Align(
-                  alignment: const Alignment(0, 0.3),
-                  child: Text(tr('Reconectando…'), style: const TextStyle(color: Colors.white, fontSize: 18)),
-                ),
-              if (error != null)
-                Center(
-                  child: Padding(
-                    padding: const EdgeInsets.all(24),
-                    child: Text(
-                      tr('No se pudo reproducir: {0}', [error]),
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(color: Colors.white, fontSize: 18),
+                  ),
+                if (_flash != null && !Pip.active.value)
+                  Center(
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+                      decoration: BoxDecoration(color: Colors.black54, borderRadius: BorderRadius.circular(12)),
+                      child: Text(_flash!, style: const TextStyle(color: Colors.white, fontSize: 28)),
                     ),
                   ),
-                ),
-              if (_flash != null && !Pip.active.value)
-                Center(
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
-                    decoration: BoxDecoration(color: Colors.black54, borderRadius: BorderRadius.circular(12)),
-                    child: Text(_flash!, style: const TextStyle(color: Colors.white, fontSize: 28)),
-                  ),
-                ),
-              if (_overlay && !_small) _bar(touch),
-              if (_overlay && _mini) _miniBar(),
-            ],
+                if (_overlay && !_small) _bar(touch),
+                if (_overlay && _mini) _miniBar(),
+              ],
+            ),
           ),
         ),
       ),

@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:isolate';
 import 'dart:math';
 
+import 'package:cryptography/cryptography.dart' show SecretKey;
 import 'package:flutter/foundation.dart' hide Category;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -18,6 +19,7 @@ import '../logic/saved_search.dart';
 import '../logic/series_news.dart';
 import '../player/own_player.dart';
 import '../player/vlc.dart';
+import '../sync/handoff.dart';
 import '../ui/i18n.dart';
 
 /// What is known of a live channel (2.2.0).
@@ -872,7 +874,14 @@ class AppState extends ChangeNotifier {
         ..nextEpg = (() => epgFor(ch.id, epgId: ch.epgId))
         ..nextHealth = ((ok) => markChannel(ch.id, ok));
     }
-    await p.play(x.liveUrl(ch.id), title: ch.name);
+    _nowPlaying = e;
+    _nowPos = 0;
+    try {
+      await p.play(x.liveUrl(ch.id), title: ch.name);
+    } finally {
+      _nowPlaying = null;
+      _handedOff = false;
+    }
     _playerClosedAt = _now;
     _lastWatched = ch.id;
     x.close();
@@ -1605,24 +1614,35 @@ class AppState extends ChangeNotifier {
     var nearEndFired = false;
     var savedPos = start;
     final pl = player;
-    final r = await pl.play(
-      url,
-      title: e.title,
-      startSecs: start,
-      onProgress: (pos, len) {
-        // Credits reached while the video still plays (own player, VLC on Windows).
-        if (e.kind == Kind.episode && !nearEndFired && creditsReached(pos, len)) {
-          nearEndFired = true;
-          nearEnd.value = e;
-        }
-        // Every 10 s of video, the position is written down, so a crash or
-        // closing the app without leaving the video keeps it (Jose, 2026-11-19).
-        if ((pos - savedPos).abs() >= progressSaveEverySecs) {
-          savedPos = pos;
-          unawaited(_saveWhilePlaying(e, pos, len));
-        }
-      },
-    );
+    _nowPlaying = e;
+    _nowPos = start;
+    final PlayResult? r;
+    try {
+      r = await pl.play(
+        url,
+        title: e.title,
+        startSecs: start,
+        onProgress: (pos, len) {
+          _nowPos = pos;
+          // Credits reached while the video still plays (own player, VLC on Windows).
+          if (e.kind == Kind.episode && !nearEndFired && creditsReached(pos, len)) {
+            nearEndFired = true;
+            nearEnd.value = e;
+          }
+          // Every 10 s of video, the position is written down, so a crash or
+          // closing the app without leaving the video keeps it (Jose, 2026-11-19).
+          if ((pos - savedPos).abs() >= progressSaveEverySecs) {
+            savedPos = pos;
+            unawaited(_saveWhilePlaying(e, pos, len));
+          }
+        },
+      );
+    } finally {
+      _nowPlaying = null;
+    }
+    // Sent to another device: no «Siguiente episodio» here (2.6.0).
+    final handedOff = _handedOff;
+    _handedOff = false;
     // VLC did not report: keep what we had and say so.
     if (r == null || r.positionSecs == null) {
       final info = r == null || r.info.isEmpty ? '' : ' (${r.info})';
@@ -1634,7 +1654,7 @@ class AppState extends ChangeNotifier {
       ..device = deviceId;
     await _save(e);
     notifyListeners();
-    if (e.watched && e.kind == Kind.episode) _upNext = e;
+    if (e.watched && e.kind == Kind.episode && !handedOff) _upNext = e;
     // No message when it went well: Jose did not want to see the time
     // after each video (2026-11-10). The list shows the progress.
     return null;
@@ -1658,6 +1678,70 @@ class AppState extends ChangeNotifier {
     } catch (_) {
       // The next one (or the end of the video) saves it.
     }
+  }
+
+  // ---- «Seguir viendo en…» (2.6.0) ----
+
+  LibraryEntry? _nowPlaying;
+  int _nowPos = 0;
+  bool _handedOff = false;
+  (Credentials, SecretKey)? _handoffKey;
+
+  /// The key shared by every device with this IPTV account; null without one.
+  Future<SecretKey?> handoffSecret() async {
+    final c = creds;
+    if (c == null) return null;
+    final k = _handoffKey;
+    if (k != null && identical(k.$1, c)) return k.$2;
+    // The same account over http or https is the same account.
+    final server = c.server.replaceFirst(RegExp('^https?://', caseSensitive: false), '').toLowerCase();
+    final key = await handoffKey(server, c.username, c.password);
+    _handoffKey = (c, key);
+    return key;
+  }
+
+  /// What plays now, to send to another device: the library entry with the
+  /// position and the profile. Null when nothing plays.
+  Map<String, Object?>? handoffItem() {
+    final e = _nowPlaying;
+    if (e == null) return null;
+    return {...e.toRow(), 'pos': _nowPos, 'profile': profileId};
+  }
+
+  /// It plays on another device now: this one closes without offering the
+  /// next episode.
+  void markHandedOff() => _handedOff = true;
+
+  /// The profile a device sent, when this device has it too.
+  bool hasProfile(String id) => profiles.any((p) => p.id == id);
+
+  /// Plays what another device sent, from where it was.
+  Future<String?> playHandoff(Map<String, dynamic> item) async {
+    final sent = LibraryEntry.fromRow(item);
+    if (sent.kind == Kind.live) {
+      final ch =
+          await db.item(Kind.live, sent.id) ??
+          CatalogItem(
+            kind: Kind.live,
+            id: sent.id,
+            name: sent.name,
+            categoryId: '',
+            icon: sent.icon,
+            epgId: sent.epgId,
+          );
+      await playLive(ch);
+      return null;
+    }
+    final pos = (item['pos'] as num?)?.toInt() ?? sent.positionSecs;
+    final e = entry(sent.kind, sent.id) ?? sent;
+    e
+      ..positionSecs = pos
+      ..watched = false
+      ..profile = profileId
+      ..device = deviceId;
+    if (e.durationSecs == 0) e.durationSecs = sent.durationSecs;
+    if (sent.extension.isNotEmpty) e.extension = sent.extension;
+    return resume(e);
   }
 
   // ---- Folders with PIN ----
