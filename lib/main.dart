@@ -16,7 +16,9 @@ import 'data/database.dart';
 import 'player/own_player.dart';
 import 'platform/device.dart';
 import 'state/app_state.dart';
+import 'sync/handoff.dart';
 import 'sync/sync_service.dart';
+import 'ui/handoff_ui.dart';
 import 'ui/home_screen.dart';
 import 'ui/i18n.dart';
 import 'ui/login_screen.dart';
@@ -47,6 +49,7 @@ Future<void> main() async {
   await state.init();
   final sync = SyncService(state);
   await sync.start();
+  await _startHandoff(state);
   HardwareKeyboard.instance.addHandler(tvKeyHandler);
   runApp(
     MultiProvider(
@@ -57,6 +60,32 @@ Future<void> main() async {
       child: const EteroApp(),
     ),
   );
+}
+
+/// «Seguir viendo en…» (2.6.0): this device answers the others and can
+/// send them what it plays (own player only: the others run outside the app).
+Future<void> _startHandoff(AppState state) async {
+  final own = state.own;
+  if (own is OwnPlayer) own.onHandoff = sendHandoff;
+  final server = HandoffServer(
+    id: state.deviceId,
+    name: await deviceName(),
+    kind: runningOnTv
+        ? DeviceKind.tv
+        : Platform.isAndroid
+        ? DeviceKind.phone
+        : DeviceKind.pc,
+    key: state.handoffSecret,
+    onPlay: (r) => receiveHandoff(state, r),
+    // A phone or TV with EteroTV in the background is not offered: the
+    // video would start where nobody sees it.
+    listening: () {
+      if (!Platform.isAndroid) return true;
+      final s = WidgetsBinding.instance.lifecycleState;
+      return s == AppLifecycleState.resumed || s == AppLifecycleState.inactive;
+    },
+  );
+  await server.start();
 }
 
 class EteroApp extends StatelessWidget {

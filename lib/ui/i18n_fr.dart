@@ -107,6 +107,10 @@ const fr = <String, String>{
   'Favoritos': 'Favoris',
   'Ficha': 'Fiche',
   'Francés': 'Français',
+  'Sin conexión con Google Drive.': 'Pas de connexion à Google Drive.',
+  'No hubo conexión con Google Drive. Lo intentará de nuevo sola en {0} min, o toca Sincronizar.':
+      'Impossible de joindre Google Drive. Nouvel essai automatique dans {0} min, ou touchez Synchroniser.',
+  'Sin conexión, se reintentará': 'Hors ligne, nouvel essai prévu',
   'Google Drive respondió {0}.': 'Google Drive a répondu {0}.',
   'Google cerró la sesión. Conéctalo de nuevo en Ajustes.': 'Google a fermé la session. Reconnecte-le dans Réglages.',
   'Google conectado.': 'Google connecté.',
@@ -400,4 +404,12 @@ const fr = <String, String>{
   'En vivo': 'En direct',
   'EN VIVO': 'EN DIRECT',
   '{0} detrás del vivo': '{0} de retard sur le direct',
+  'Seguir viendo en…': 'Continuer sur…',
+  'Buscando aparatos con EteroTV abierto…': 'Recherche des appareils avec EteroTV ouvert…',
+  'No encontré otros aparatos. EteroTV tiene que estar abierto en el otro, con la misma cuenta IPTV y en la misma red de la casa.': 'Aucun autre appareil trouvé. EteroTV doit être ouvert sur l\'autre, avec le même compte IPTV et sur le même réseau de la maison.',
+  'Esperando a que empiece en {0}. Aquí se corta en cuanto empiece allá.':
+      'En attente du début sur {0}. La lecture s\'arrête ici dès qu\'elle commence là-bas.',
+  '{0} no aceptó el video. ¿Tiene la misma cuenta IPTV?': '{0} n\'a pas accepté la vidéo. A-t-il le même compte IPTV ?',
+  'El video no empezó en {0}. Sigue aquí.': 'La vidéo n\'a pas démarré sur {0}. Elle continue ici.',
+  '{0} no respondió a tiempo. Sigue aquí.': '{0} n\'a pas répondu à temps. Elle continue ici.',
 };

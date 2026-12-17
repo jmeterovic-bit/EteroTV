@@ -409,12 +409,22 @@ class SyncSection extends StatelessWidget {
           leading: sync.syncing
               ? const SizedBox(width: 24, height: 24, child: CircularProgressIndicator(strokeWidth: 2))
               : Icon(
-                  sync.error == null ? Icons.cloud_done : Icons.cloud_off,
-                  color: sync.error == null ? null : Colors.redAccent,
+                  sync.error == null
+                      ? Icons.cloud_done
+                      : sync.offline
+                      ? Icons.wifi_off
+                      : Icons.cloud_off,
+                  color: sync.error == null
+                      ? null
+                      : sync.offline
+                      ? Colors.orangeAccent
+                      : Colors.redAccent,
                 ),
           title: Text(
             sync.syncing
                 ? tr('Sincronizando…')
+                : sync.error != null && sync.offline
+                ? tr('Sin conexión, se reintentará')
                 : sync.error != null
                 ? tr('No se pudo sincronizar')
                 : last == null

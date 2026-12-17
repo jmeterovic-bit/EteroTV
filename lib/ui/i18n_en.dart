@@ -107,6 +107,10 @@ const en = <String, String>{
   'Favoritos': 'Favorites',
   'Ficha': 'Details',
   'Francés': 'French',
+  'Sin conexión con Google Drive.': 'No connection to Google Drive.',
+  'No hubo conexión con Google Drive. Lo intentará de nuevo sola en {0} min, o toca Sincronizar.':
+      'Couldn\'t reach Google Drive. It will try again by itself in {0} min, or tap Sync.',
+  'Sin conexión, se reintentará': 'Offline, will retry',
   'Google Drive respondió {0}.': 'Google Drive answered {0}.',
   'Google cerró la sesión. Conéctalo de nuevo en Ajustes.': 'Google closed the session. Connect it again in Settings.',
   'Google conectado.': 'Google connected.',
@@ -399,4 +403,13 @@ const en = <String, String>{
   'En vivo': 'Live',
   'EN VIVO': 'LIVE',
   '{0} detrás del vivo': '{0} behind live',
+  'Seguir viendo en…': 'Keep watching on…',
+  'Buscando aparatos con EteroTV abierto…': 'Looking for devices with EteroTV open…',
+  'No encontré otros aparatos. EteroTV tiene que estar abierto en el otro, con la misma cuenta IPTV y en la misma red de la casa.': 'No other devices found. EteroTV has to be open on the other one, with the same IPTV account and on the same home network.',
+  'Esperando a que empiece en {0}. Aquí se corta en cuanto empiece allá.':
+      'Waiting for it to start on {0}. It stops here as soon as it starts there.',
+  '{0} no aceptó el video. ¿Tiene la misma cuenta IPTV?':
+      '{0} did not accept the video. Does it have the same IPTV account?',
+  'El video no empezó en {0}. Sigue aquí.': 'The video did not start on {0}. It keeps playing here.',
+  '{0} no respondió a tiempo. Sigue aquí.': '{0} did not answer in time. It keeps playing here.',
 };
