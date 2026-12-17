@@ -24,7 +24,7 @@ void main() {
         name: 'Bravia sala',
         kind: DeviceKind.tv,
         key: () async => key,
-        listening: () => answering,
+        listening: () async => answering,
         port: 0,
         onPlay: (r) async {
           requests.add(r);

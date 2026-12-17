@@ -5,6 +5,7 @@ import 'package:package_info_plus/package_info_plus.dart';
 import 'package:provider/provider.dart';
 
 import '../iptv/xtream.dart';
+import '../platform/background.dart';
 import '../player/own_player.dart';
 import '../player/vlc.dart';
 import '../state/app_state.dart';
@@ -283,6 +284,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 _vlc == null ? tr('Buscando VLC…') : (_vlc! ? tr('VLC encontrado') : tr('VLC no está instalado')),
               ),
             ),
+          if (s.androidPlayer != null) const BackgroundHandoffTile(),
           const Divider(),
           ListTile(
             title: Text(tr('Idioma'), style: const TextStyle(fontWeight: FontWeight.bold)),
@@ -437,3 +439,79 @@ Future<String> appVersion() => _version ??= () async {
   }
 }();
 Future<String>? _version;
+
+/// Android: receive «Seguir viendo en…» with EteroTV in the background
+/// (2.6.1, Jose). Needs Android's «Display over other apps».
+class BackgroundHandoffTile extends StatefulWidget {
+  const BackgroundHandoffTile({super.key});
+
+  @override
+  State<BackgroundHandoffTile> createState() => _BackgroundHandoffTileState();
+}
+
+class _BackgroundHandoffTileState extends State<BackgroundHandoffTile> with WidgetsBindingObserver {
+  bool? _allowed;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _check();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  // Back from Android's settings: look again.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _check();
+  }
+
+  Future<void> _check() async {
+    final a = await Background.canOverlay();
+    if (mounted) setState(() => _allowed = a);
+  }
+
+  Future<void> _ask() async {
+    if (await Background.askOverlay() || !mounted) return;
+    await showDialog<void>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: Text(tr('Mostrar sobre otras apps')),
+        content: Text(
+          tr(
+            'Este aparato no tiene la pantalla para dar ese permiso (pasa en Fire TV). El script de instalación desde el PC lo da solo: vuelve a instalar EteroTV con él.',
+          ),
+        ),
+        actions: [TextButton(onPressed: () => Navigator.pop(c), child: Text(tr('Entendido')))],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = context.watch<AppState>();
+    final on = s.receiveInBackground;
+    final missing = on && _allowed == false;
+    return SwitchListTile(
+      secondary: const Icon(Icons.cast),
+      title: Text(tr('Recibir «Seguir viendo en…» en segundo plano')),
+      subtitle: Text(
+        missing
+            ? tr('Falta el permiso «Mostrar sobre otras apps». Toca para darlo.')
+            : tr(
+                'Este aparato aparece en la lista de los otros aunque EteroTV no esté en pantalla, y se pone delante al recibir el video. Si Android cerró la app, no aparece.',
+              ),
+      ),
+      value: on,
+      onChanged: (v) async {
+        await s.setReceiveInBackground(v);
+        if (v && _allowed != true) await _ask();
+      },
+    );
+  }
+}

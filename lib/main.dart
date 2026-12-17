@@ -14,6 +14,7 @@ import 'package:uuid/uuid.dart';
 
 import 'data/database.dart';
 import 'player/own_player.dart';
+import 'platform/background.dart';
 import 'platform/device.dart';
 import 'state/app_state.dart';
 import 'sync/handoff.dart';
@@ -77,12 +78,12 @@ Future<void> _startHandoff(AppState state) async {
         : DeviceKind.pc,
     key: state.handoffSecret,
     onPlay: (r) => receiveHandoff(state, r),
-    // A phone or TV with EteroTV in the background is not offered: the
-    // video would start where nobody sees it.
-    listening: () {
-      if (!Platform.isAndroid) return true;
-      final s = WidgetsBinding.instance.lifecycleState;
-      return s == AppLifecycleState.resumed || s == AppLifecycleState.inactive;
+    // A phone or TV with EteroTV in the background is offered only when it
+    // can come to the front by itself (2.6.1): else the video would start
+    // where nobody sees it.
+    listening: () async {
+      if (!Platform.isAndroid || onScreen()) return true;
+      return state.receiveInBackground && await Background.canOverlay();
     },
   );
   await server.start();

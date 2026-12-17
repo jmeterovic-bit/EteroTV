@@ -53,6 +53,11 @@ class MainActivity : FlutterActivity() {
                         android.provider.Settings.Global.getString(contentResolver, "device_name")
                             ?: android.os.Build.MODEL
                     )
+                    // «Seguir viendo en…» with EteroTV in the background (2.6.1): with
+                    // «Display over other apps» Android lets it come to the front.
+                    "canOverlay" -> result.success(canOverlay())
+                    "askOverlay" -> result.success(askOverlay())
+                    "toFront" -> result.success(toFront())
                     "play" -> play(
                         call.argument<String>("url")!!,
                         call.argument<String>("title") ?: "",
@@ -223,6 +228,39 @@ class MainActivity : FlutterActivity() {
             leftPip = false
             pipChannel?.invokeMethod("closed", null)
         }
+    }
+
+    private fun canOverlay(): Boolean =
+        Build.VERSION.SDK_INT < Build.VERSION_CODES.M || android.provider.Settings.canDrawOverlays(this)
+
+    /** Opens Android's «Display over other apps» screen for EteroTV. False
+     *  when the device has none (some TVs: then only ADB can grant it). */
+    private fun askOverlay(): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return true
+        val intents = listOf(
+            Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")),
+            Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION),
+        )
+        for (i in intents) {
+            try {
+                if (i.resolveActivity(packageManager) == null) continue
+                startActivity(i)
+                return true
+            } catch (_: Exception) {}
+        }
+        return false
+    }
+
+    /** Brings EteroTV to the front from the background. */
+    private fun toFront(): Boolean = try {
+        startActivity(
+            Intent(this, MainActivity::class.java).addFlags(
+                Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or Intent.FLAG_ACTIVITY_SINGLE_TOP
+            )
+        )
+        true
+    } catch (_: Exception) {
+        false
     }
 
     /** Asks Android who can open the VLC "result" intent, instead of

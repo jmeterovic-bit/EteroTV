@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../platform/background.dart';
 import '../platform/device.dart';
 import '../platform/win_window.dart';
 import '../player/own_player.dart';
@@ -11,6 +12,12 @@ import '../state/app_state.dart';
 import '../sync/handoff.dart';
 import 'i18n.dart';
 import 'play.dart';
+
+/// EteroTV is on the screen (Android: resumed, or in picture in picture).
+bool onScreen() {
+  final s = WidgetsBinding.instance.lifecycleState;
+  return s == AppLifecycleState.resumed || s == AppLifecycleState.inactive;
+}
 
 /// «Seguir viendo en…» on the device that plays: lists the other devices
 /// and, once the video plays on the one chosen, closes the player here
@@ -44,6 +51,14 @@ Future<bool> receiveHandoff(AppState state, HandoffRequest r) async {
     await state.selectProfile(profile);
   } else if (!state.profileChosen) {
     await state.selectProfile(state.profileId);
+  }
+  // Android in the background (2.6.1): EteroTV comes to the front first.
+  if (Platform.isAndroid && !onScreen()) {
+    await Background.toFront();
+    for (var i = 0; i < 50 && !onScreen(); i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+    }
+    if (!onScreen()) return false;
   }
   // Another profile can mean another language, and the app is built again.
   await WidgetsBinding.instance.endOfFrame;

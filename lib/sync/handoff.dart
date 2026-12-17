@@ -108,8 +108,9 @@ class HandoffServer {
   /// Starts the video; completes true once it plays, false if it did not.
   final Future<bool> Function(HandoffRequest request) onPlay;
 
-  /// Whether to answer now (Android: only while the app is on screen).
-  final bool Function()? listening;
+  /// Whether to answer now (Android: while the app is on screen, or in the
+  /// background when it may come to the front).
+  final Future<bool> Function()? listening;
   final int port;
   final DateTime Function() _clock;
 
@@ -147,7 +148,7 @@ class HandoffServer {
   Future<void> _handle(HttpRequest req) async {
     try {
       final k = await key();
-      if (k == null || (listening != null && !listening!())) return await _answer(req, 404, {});
+      if (k == null || (listening != null && !await listening!())) return await _answer(req, 404, {});
       if (req.method == 'GET' && req.uri.path == _herePath) {
         final c = req.uri.queryParameters['c'] ?? '';
         if (c.isEmpty || c.length > 64) return await _answer(req, 400, {});
