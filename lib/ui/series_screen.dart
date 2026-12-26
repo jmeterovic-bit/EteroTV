@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -5,6 +7,7 @@ import '../iptv/xtream.dart';
 import '../logic/progress.dart';
 import '../state/app_state.dart';
 import 'play.dart';
+import 'quality_view.dart';
 import 'remote.dart';
 import 'theme.dart';
 import 'widgets.dart';
@@ -56,6 +59,7 @@ class _SeriesScreenState extends State<SeriesScreen> {
     try {
       final info = await x.seriesInfo(widget.item.id);
       if (!mounted) return;
+      unawaited(s.noteSeriesInfo(widget.item.id, info));
       // Open on the season of the next episode to watch.
       final next = nextEpisode(info, s);
       setState(() {
@@ -95,6 +99,8 @@ class _SeriesScreenState extends State<SeriesScreen> {
               padding: const EdgeInsets.all(16),
               children: [
                 if (info.plot.isNotEmpty) Text(info.plot, maxLines: 4, overflow: TextOverflow.ellipsis),
+                const SizedBox(height: 8),
+                QualityDetails(s.qualityFor(Kind.series, widget.item.id, name: widget.item.name), series: true),
                 const SizedBox(height: 12),
                 Wrap(
                   spacing: 12,
@@ -174,6 +180,7 @@ class _EpisodeTile extends StatelessWidget {
     final dur = (e?.durationSecs ?? 0) > 0 ? e!.durationSecs : ep.durationSecs;
     final watched = e?.watched ?? false;
     final started = e != null && e.positionSecs > 0 && !watched;
+    final q = s.qualityFor(Kind.episode, ep.id, name: ep.title)?.badges;
     void play() => playWithChecks(context, (st) => st.playEpisode(series, ep));
     void toggle() => s.setEpisodeWatched(series, ep, !watched);
     // Holding OK (TV) or a long press marks it watched / not watched; the
@@ -193,11 +200,16 @@ class _EpisodeTile extends StatelessWidget {
                   Text(progressLabel(e.positionSecs, dur)),
                 ],
               )
-            : Text(
-                [
-                  if (dur > 0) formatTime(dur),
-                  if (watched) tr('Visto') else if (e != null && e.lastPlayed > 0) tr('Empezado'),
-                ].join(' · '),
+            : Row(
+                children: [
+                  Text(
+                    [
+                      if (dur > 0) formatTime(dur),
+                      if (watched) tr('Visto') else if (e != null && e.lastPlayed > 0) tr('Empezado'),
+                    ].join(' · '),
+                  ),
+                  if (q != null && q.isNotEmpty) ...[const SizedBox(width: 8), Flexible(child: QualityMarks(q))],
+                ],
               ),
         onTap: play,
         onLongPress: toggle,

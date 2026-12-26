@@ -7,6 +7,7 @@ import '../iptv/xtream.dart';
 import '../logic/saved_search.dart';
 import '../state/app_state.dart';
 import 'browse_screen.dart';
+import 'cards.dart' show ItemQualityMarks;
 import 'movie_screen.dart';
 import 'remote.dart';
 import 'series_screen.dart';
@@ -67,6 +68,8 @@ class _SearchScreenState extends State<SearchScreen> {
       _results = r;
       _loading = false;
     });
+    // Picture and sound of what was found, little by little (2.7.0).
+    st.analyzeQuality(r.where((it) => it.kind != Kind.live).take(40), first: true);
     if (_spec.filters.contains(SearchFilter.active)) unawaited(_checkSome(r));
   }
 
@@ -320,7 +323,13 @@ class _SearchScreenState extends State<SearchScreen> {
         return ListTile(
           leading: SizedBox(width: 40, height: 60, child: NetImage(it.icon)),
           title: Text(it.name),
-          subtitle: Text([kindTitle(it.kind), if (it.year.isNotEmpty) it.year].join(' · ')),
+          subtitle: Row(
+            children: [
+              Text([kindTitle(it.kind), if (it.year.isNotEmpty) it.year].join(' · ')),
+              const SizedBox(width: 8),
+              Flexible(child: ItemQualityMarks(it)),
+            ],
+          ),
           onTap: () => Navigator.push(
             context,
             MaterialPageRoute(

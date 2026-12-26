@@ -15,11 +15,12 @@ class AppDatabase {
   static Future<AppDatabase> open(String path) async {
     final db = await openDatabase(
       path,
-      version: 3,
+      version: 4,
       onCreate: (db, _) => createTables(db),
       onUpgrade: (db, from, _) async {
         if (from < 2) await _libraryByProfile(db);
         if (from < 3) await _createGuide(db);
+        if (from < 4) await _createQuality(db);
       },
     );
     return AppDatabase(db);
@@ -40,6 +41,7 @@ class AppDatabase {
           PRIMARY KEY(kind, id))''');
       await _createLibrary(db);
       await _createGuide(db);
+      await _createQuality(db);
     }
   }
 
@@ -50,6 +52,17 @@ class AppDatabase {
         epg_id TEXT NOT NULL, start INTEGER NOT NULL, stop INTEGER NOT NULL,
         title TEXT NOT NULL, title_lc TEXT NOT NULL)''');
     await db.execute('CREATE INDEX IF NOT EXISTS guide_time ON guide(stop, start)');
+  }
+
+  /// 2.7.0: picture and sound of movies, series and episodes, as the
+  /// provider's details or the player said. [checked] is when the provider
+  /// was last asked (also when it said nothing). Not synced: each device
+  /// asks its provider, like the catalog.
+  static Future<void> _createQuality(DatabaseExecutor db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS quality(
+        kind TEXT NOT NULL, id TEXT NOT NULL, data TEXT NOT NULL, checked INTEGER NOT NULL,
+        PRIMARY KEY(kind, id))''');
   }
 
   static const _libraryColumns =
@@ -270,6 +283,27 @@ class AppDatabase {
     start: DateTime.fromMillisecondsSinceEpoch(r['start'] as int),
     end: DateTime.fromMillisecondsSinceEpoch(r['stop'] as int),
   );
+
+  // ---- Quality ----
+
+  /// Everything known, by «kind:id»: (data, checked).
+  Future<Map<String, (String, int)>> qualities() async => {
+    for (final r in await db.query('quality')) '${r['kind']}:${r['id']}': (r['data'] as String, r['checked'] as int),
+  };
+
+  /// Rows of (kind, id, data, checked).
+  Future<void> saveQualities(List<(String, String, String, int)> rows) async {
+    final b = db.batch();
+    for (final (kind, id, data, checked) in rows) {
+      b.insert('quality', {
+        'kind': kind,
+        'id': id,
+        'data': data,
+        'checked': checked,
+      }, conflictAlgorithm: ConflictAlgorithm.replace);
+    }
+    await b.commit(noResult: true);
+  }
 
   // ---- Library ----
 

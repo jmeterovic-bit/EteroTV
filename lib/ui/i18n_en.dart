@@ -418,4 +418,17 @@ const en = <String, String>{
   'Falta el permiso «Mostrar sobre otras apps». Toca para darlo.':
       'The «Display over other apps» permission is missing. Tap to grant it.',
   'Este aparato aparece en la lista de los otros aunque EteroTV no esté en pantalla, y se pone delante al recibir el video. Si Android cerró la app, no aparece.': 'This device shows in the others\' list even when EteroTV is not on screen, and comes to the front when it gets the video. If Android closed the app, it does not show.',
+  // 2.7.0: picture and sound quality.
+  'mono': 'mono',
+  'estéreo': 'stereo',
+  'Calidad: el proveedor no la informa. Se sabrá al reproducir.':
+      'Quality: the provider does not say. It will be known once played.',
+  'Según el nombre del proveedor': 'From the name the provider gives it',
+  'Según los datos del archivo que da el proveedor': 'From the file details the provider gives',
+  'Medido al reproducir en este aparato': 'Measured while playing on this device',
+  'Filmada en el cine ({0}): imagen y sonido de baja calidad':
+      'Filmed in a cinema ({0}): low quality picture and sound',
+  'Imagen: {0}': 'Picture: {0}',
+  'Sonido: {0}': 'Sound: {0}',
+  'la mayoría de los capítulos': 'most episodes',
 };

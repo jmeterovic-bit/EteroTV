@@ -22,6 +22,7 @@ class FocusCard extends StatefulWidget {
     this.badge,
     this.tag,
     this.tagColor = accent,
+    this.marks = const [],
     required this.onTap,
     this.onLongPress,
   });
@@ -39,6 +40,9 @@ class FocusCard extends StatefulWidget {
   /// A word in the top-left corner («NUEVA TEMPORADA»).
   final String? tag;
   final Color tagColor;
+
+  /// Picture and sound marks in the bottom-left corner («4K», «HDR», «5.1»).
+  final List<String> marks;
   final VoidCallback onTap;
 
   /// Long press (phone) or holding OK / the menu key (remote) opens the item's menu.
@@ -108,6 +112,13 @@ class _FocusCardState extends State<FocusCard> {
                               ),
                             ),
                           ),
+                        if (widget.marks.isNotEmpty)
+                          Positioned(
+                            left: 4,
+                            right: 4,
+                            bottom: widget.progress != null ? 8 : 4,
+                            child: QualityMarks(widget.marks),
+                          ),
                         if (widget.progress != null)
                           Positioned(
                             left: 0,
@@ -140,6 +151,49 @@ class _FocusCardState extends State<FocusCard> {
       ),
     );
   }
+}
+
+/// Small marks of picture and sound over a poster («4K» «HDR» «ATMOS»
+/// «5.1»; «CAM» in red: filmed in a cinema). 2.7.0.
+class QualityMarks extends StatelessWidget {
+  const QualityMarks(this.marks, {super.key, this.size = 9});
+  final List<String> marks;
+  final double size;
+
+  static Color colorOf(String m) => switch (m) {
+    'CAM' => const Color(0xFFD32F2F),
+    '4K' => const Color(0xFF8E24AA),
+    'FHD' => const Color(0xFF1E88E5),
+    'HD' => const Color(0xFF43A047),
+    'HDR' || 'DV' => const Color(0xFFF9A825),
+    _ => const Color(0xCC000000),
+  };
+
+  @override
+  Widget build(BuildContext context) => Wrap(
+    spacing: 3,
+    runSpacing: 3,
+    children: [
+      for (final m in marks)
+        Container(
+          padding: EdgeInsets.symmetric(horizontal: size * 0.4, vertical: size * 0.15),
+          decoration: BoxDecoration(
+            color: colorOf(m),
+            borderRadius: BorderRadius.circular(3),
+            border: Border.all(color: Colors.white24, width: 0.5),
+          ),
+          child: Text(
+            m,
+            style: TextStyle(
+              color: m == 'HDR' || m == 'DV' ? Colors.black : Colors.white,
+              fontSize: size,
+              fontWeight: FontWeight.bold,
+              letterSpacing: 0.3,
+            ),
+          ),
+        ),
+    ],
+  );
 }
 
 class NetImage extends StatelessWidget {

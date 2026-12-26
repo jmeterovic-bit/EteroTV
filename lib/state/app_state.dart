@@ -12,6 +12,7 @@ import '../data/database.dart';
 import '../data/library.dart';
 import '../data/profiles.dart';
 import '../iptv/xtream.dart';
+import '../logic/media_quality.dart';
 import '../logic/progress.dart';
 import '../iptv/xmltv.dart';
 import '../logic/rematch.dart';
@@ -317,6 +318,7 @@ class AppState extends ChangeNotifier {
     _loadNews();
     _loadSaved();
     _loadHealth();
+    await _loadQualities();
     notifyListeners();
     final last = lastRefresh;
     if (creds != null && (last == null || DateTime.now().difference(last) > refreshEvery)) {
@@ -326,6 +328,7 @@ class AppState extends ChangeNotifier {
       // First run of 1.1.0: take note of the series now, so the next list
       // refresh can already tell what is new.
       if (_known.isEmpty) unawaited(checkSeriesNews());
+      analyzeLibraryQuality();
     }
   }
 
@@ -391,6 +394,7 @@ class AppState extends ChangeNotifier {
       await _refreshHidden();
       await _findLost();
       unawaited(checkSeriesNews());
+      analyzeLibraryQuality();
     } catch (e) {
       error = e.toString();
     } finally {
@@ -887,6 +891,176 @@ class AppState extends ChangeNotifier {
     x.close();
   }
 
+  // ---- Picture and sound quality (2.7.0) ----
+
+  /// What is known of each movie, series and episode, by «kind:id».
+  final Map<String, MediaQuality> _qualities = {};
+
+  /// When the provider was last asked about each one (also when it said nothing).
+  final Map<String, int> _qualityChecked = {};
+  final List<CatalogItem> _qualityQueue = [];
+  int _qualityWorkers = 0;
+
+  /// The provider is asked again after this long (a file can be replaced).
+  static const qualityRecheck = Duration(days: 14);
+  static const _maxQualityQueue = 400;
+
+  Future<void> _loadQualities() async {
+    try {
+      for (final e in (await db.qualities()).entries) {
+        _qualityChecked[e.key] = e.value.$2;
+        final q = MediaQuality.decode(e.value.$1);
+        if (q != null) _qualities[e.key] = q;
+      }
+    } catch (_) {}
+  }
+
+  /// Picture and sound of a movie, series or episode: what the provider or
+  /// the player said, plus what its title says. Null when nothing is known.
+  MediaQuality? qualityFor(Kind kind, String id, {String name = ''}) {
+    final stored = _qualities['${kind.name}:$id'];
+    final fromName = qualityFromName(name);
+    if (stored == null) return fromName;
+    return stored.merge(fromName);
+  }
+
+  /// An entry of the library: an episode falls back on its series.
+  MediaQuality? qualityOfEntry(LibraryEntry e) {
+    if (e.kind != Kind.episode) return qualityFor(e.kind, e.id, name: e.name);
+    final ep = qualityFor(Kind.episode, e.id, name: e.name);
+    final series = qualityFor(Kind.series, e.seriesId, name: e.seriesName);
+    return ep == null ? series : ep.merge(series);
+  }
+
+  /// Keeps [q] for one item. What the player measured is not replaced by
+  /// the provider's details.
+  Future<void> noteQuality(Kind kind, String id, MediaQuality? q, {bool asked = true}) =>
+      _noteQualities([(kind, id, q)], asked: asked);
+
+  Future<void> _noteQualities(List<(Kind, String, MediaQuality?)> list, {bool asked = true}) async {
+    final rows = <(String, String, String, int)>[];
+    for (final (kind, id, q) in list) {
+      if (id.isEmpty) continue;
+      final key = '${kind.name}:$id';
+      final old = _qualities[key];
+      final merged = q == null ? old : (old == null ? q : q.merge(old));
+      final at = asked ? _now : (_qualityChecked[key] ?? 0);
+      if (merged != null && !merged.isEmpty) _qualities[key] = merged;
+      _qualityChecked[key] = at;
+      rows.add((kind.name, id, merged?.encode() ?? '', at));
+    }
+    if (rows.isEmpty) return;
+    notifyListeners();
+    try {
+      await db.saveQualities(rows);
+    } catch (_) {}
+  }
+
+  /// The movie's page asked the provider: keep what it said.
+  void noteMovieInfo(String id, MovieInfo info) => unawaited(noteQuality(Kind.movie, id, info.quality));
+
+  /// The series' page asked the provider: keep the series and each episode.
+  Future<void> noteSeriesInfo(String id, SeriesInfo info) => _noteQualities([
+    (Kind.series, id, info.quality),
+    for (final l in info.seasons.values)
+      for (final ep in l)
+        if (ep.quality != null) (Kind.episode, ep.id, ep.quality),
+  ]);
+
+  /// Measured while playing: for the movie or episode, and the episode's
+  /// series when nothing better is known of it.
+  void _notePlayedQuality(LibraryEntry e, MediaQuality q) {
+    unawaited(
+      _noteQualities([
+        (e.kind, e.id, q),
+        if (e.kind == Kind.episode && e.seriesId.isNotEmpty) (Kind.series, e.seriesId, q),
+      ], asked: false),
+    );
+  }
+
+  bool _qualityDue(CatalogItem it) {
+    if (it.kind != Kind.movie && it.kind != Kind.series) return false;
+    final at = _qualityChecked['${it.kind.name}:${it.id}'];
+    return at == null || _now - at > qualityRecheck.inMilliseconds;
+  }
+
+  /// Asks the provider, in the background and two at a time, for the
+  /// details of [items] not asked recently (search results, the library).
+  /// [fetchMovie]/[fetchSeries] are for tests.
+  /// [first]: before what is waiting (what the user is looking at now).
+  void analyzeQuality(
+    Iterable<CatalogItem> items, {
+    bool first = false,
+    Future<MovieInfo> Function(String id)? fetchMovie,
+    Future<SeriesInfo> Function(String id)? fetchSeries,
+  }) {
+    final add = <CatalogItem>[
+      for (final it in items)
+        if (_qualityDue(it)) it,
+    ];
+    _qualityQueue.removeWhere((q) => add.any((it) => it.kind == q.kind && it.id == q.id));
+    if (first) {
+      _qualityQueue.insertAll(0, add);
+    } else {
+      _qualityQueue.addAll(add);
+    }
+    if (_qualityQueue.length > _maxQualityQueue) _qualityQueue.removeRange(_maxQualityQueue, _qualityQueue.length);
+    while (_qualityWorkers < 2 && _qualityQueue.isNotEmpty) {
+      _qualityWorkers++;
+      unawaited(_qualityWorker(fetchMovie, fetchSeries));
+    }
+  }
+
+  /// Done when nothing is waiting (for tests).
+  Future<void> get qualityIdle async {
+    while (_qualityWorkers > 0) {
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+    }
+  }
+
+  Future<void> _qualityWorker(
+    Future<MovieInfo> Function(String id)? fetchMovie,
+    Future<SeriesInfo> Function(String id)? fetchSeries,
+  ) async {
+    final x = fetchMovie == null || fetchSeries == null ? client : null;
+    try {
+      while (_qualityQueue.isNotEmpty) {
+        final it = _qualityQueue.removeAt(0);
+        if (!_qualityDue(it)) continue;
+        try {
+          if (it.kind == Kind.movie) {
+            final info = await (fetchMovie ?? x!.movieInfo)(it.id).timeout(const Duration(seconds: 20));
+            await noteQuality(Kind.movie, it.id, info.quality);
+          } else {
+            final info = await (fetchSeries ?? x!.seriesInfo)(it.id).timeout(const Duration(seconds: 20));
+            await noteSeriesInfo(it.id, info);
+          }
+        } catch (_) {
+          // No answer: tried again another time.
+        }
+      }
+    } finally {
+      x?.close();
+      _qualityWorkers--;
+    }
+  }
+
+  /// Favourites, «Seguir viendo» and everything played, of every profile.
+  void analyzeLibraryQuality() {
+    if (creds == null) return;
+    final items = <CatalogItem>[];
+    final all = [for (final l in _libs.values) ...l.values]..sort((a, b) => b.lastPlayed.compareTo(a.lastPlayed));
+    for (final e in all) {
+      if (!e.favorite && e.lastPlayed == 0 && e.positionSecs == 0) continue;
+      if (e.kind == Kind.movie || e.kind == Kind.series) {
+        items.add(CatalogItem(kind: e.kind, id: e.id, name: e.name, categoryId: ''));
+      } else if (e.kind == Kind.episode && e.seriesId.isNotEmpty) {
+        items.add(CatalogItem(kind: Kind.series, id: e.seriesId, name: e.seriesName, categoryId: ''));
+      }
+    }
+    analyzeQuality(items);
+  }
+
   // ---- Lo nuevo (series with a new season or episodes) ----
 
   static const _knownKey = 'seriesKnown';
@@ -987,7 +1161,10 @@ class AppState extends ChangeNotifier {
         while (queue.isNotEmpty) {
           final id = queue.removeLast();
           try {
-            final shape = SeriesShape.of(await get(id).timeout(const Duration(seconds: 20)));
+            final info = await get(id).timeout(const Duration(seconds: 20));
+            // The same answer says the episodes' quality (2.7.0).
+            unawaited(noteSeriesInfo(id, info));
+            final shape = SeriesShape.of(info);
             final before = _known[id];
             final kind = newsBetween(before, shape);
             if (kind != null) {
@@ -1490,6 +1667,7 @@ class AppState extends ChangeNotifier {
         Episode? now;
         try {
           final info = await (fetch ?? x.seriesInfo)(e.seriesId).timeout(const Duration(seconds: 5));
+          unawaited(noteSeriesInfo(e.seriesId, info));
           now = currentEpisodeOf(e, info);
         } catch (_) {
           // No answer: play what the entry has, as before.
@@ -1594,7 +1772,9 @@ class AppState extends ChangeNotifier {
       // Remember the length: it helps to find the movie again after a list change.
       final x = client!;
       try {
-        e.durationSecs = (await x.movieInfo(e.id).timeout(const Duration(seconds: 5))).durationSecs;
+        final info = await x.movieInfo(e.id).timeout(const Duration(seconds: 5));
+        e.durationSecs = info.durationSecs;
+        noteMovieInfo(e.id, info);
       } catch (_) {
       } finally {
         x.close();
@@ -1614,6 +1794,7 @@ class AppState extends ChangeNotifier {
     var nearEndFired = false;
     var savedPos = start;
     final pl = player;
+    if (pl is OwnPlayer) pl.nextQuality = (q) => _notePlayedQuality(e, q);
     _nowPlaying = e;
     _nowPos = start;
     final PlayResult? r;

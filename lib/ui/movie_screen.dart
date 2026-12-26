@@ -5,6 +5,7 @@ import '../iptv/xtream.dart';
 import '../logic/progress.dart';
 import '../state/app_state.dart';
 import 'play.dart';
+import 'quality_view.dart';
 import 'widgets.dart';
 import 'i18n.dart';
 
@@ -26,7 +27,9 @@ class _MovieScreenState extends State<MovieScreen> {
     x
         ?.movieInfo(widget.item.id)
         .then((i) {
-          if (mounted) setState(() => _info = i);
+          if (!mounted) return;
+          context.read<AppState>().noteMovieInfo(widget.item.id, i);
+          setState(() => _info = i);
         })
         .catchError((_) {})
         .whenComplete(x.close);
@@ -60,6 +63,8 @@ class _MovieScreenState extends State<MovieScreen> {
                   Text(widget.item.name, style: Theme.of(context).textTheme.headlineSmall),
                   const SizedBox(height: 4),
                   Text([if (widget.item.year.isNotEmpty) widget.item.year, if (dur > 0) formatTime(dur)].join(' · ')),
+                  const SizedBox(height: 8),
+                  QualityDetails(s.qualityFor(Kind.movie, widget.item.id, name: widget.item.name)),
                   if (canResume) ...[
                     const SizedBox(height: 8),
                     LinearProgressIndicator(value: fraction(pos, dur)),
