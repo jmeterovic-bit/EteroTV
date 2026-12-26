@@ -8,6 +8,7 @@ import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 
 import '../iptv/xtream.dart';
+import '../logic/media_quality.dart';
 import '../platform/device.dart';
 import '../platform/media_keys.dart';
 import '../platform/pip.dart';
@@ -172,6 +173,10 @@ class OwnPlayer extends VlcLauncher {
   /// device that sent it with «Seguir viendo en…» can stop).
   VoidCallback? nextStarted;
 
+  /// For the next movie or episode: told what the picture and sound are,
+  /// once it plays a few seconds (2.7.0).
+  void Function(MediaQuality)? nextQuality;
+
   /// «Seguir viendo en…» (2.6.0): shows the devices and, once the video
   /// plays on the one chosen, calls [close]. Null hides the button.
   Future<void> Function(BuildContext context, VoidCallback close)? onHandoff;
@@ -206,9 +211,11 @@ class OwnPlayer extends VlcLauncher {
     final epg = nextEpg;
     final health = nextHealth;
     final started = nextStarted;
+    final quality = nextQuality;
     nextEpg = null;
     nextHealth = null;
     nextStarted = null;
+    nextQuality = null;
     final nav = navigatorKey.currentState;
     if (nav == null) return null;
     final done = Completer<PlayResult?>();
@@ -235,6 +242,7 @@ class OwnPlayer extends VlcLauncher {
             epg: epg,
             onHealth: health,
             onStarted: started,
+            onQuality: quality,
             onHandoff: onHandoff,
             onProgress: onProgress,
             startMini: mini,
@@ -268,6 +276,7 @@ class OwnPlayerScreen extends StatefulWidget {
     this.epg,
     this.onHealth,
     this.onStarted,
+    this.onQuality,
     this.onHandoff,
     this.onProgress,
     this.onOpen,
@@ -304,6 +313,9 @@ class OwnPlayerScreen extends StatefulWidget {
 
   /// Told once, when the video starts to move.
   final VoidCallback? onStarted;
+
+  /// Told once what the picture and sound are (not for channels).
+  final void Function(MediaQuality)? onQuality;
 
   /// «Seguir viendo en…»: see [OwnPlayer.onHandoff].
   final Future<void> Function(BuildContext context, VoidCallback close)? onHandoff;
@@ -484,6 +496,9 @@ class _OwnPlayerScreenState extends State<OwnPlayerScreen> {
             _started = true;
             _health(true);
             widget.onStarted?.call();
+            if (widget.onQuality != null && !_channel) {
+              Timer(const Duration(seconds: 5), _measureQuality);
+            }
           }
           if (p != _lastMoved) {
             _lastMoved = p;
@@ -973,6 +988,40 @@ class _OwnPlayerScreenState extends State<OwnPlayerScreen> {
     await (_fullscreen ? defaultEnterNativeFullscreen() : defaultExitNativeFullscreen());
   }
 
+  Future<String> _prop(String p) async {
+    final native = _player.platform;
+    if (native is! NativePlayer) return '';
+    try {
+      return await native.getProperty(p);
+    } catch (_) {
+      return '';
+    }
+  }
+
+  /// Picture and sound as mpv sees them, for the movie's or series' page.
+  Future<void> _measureQuality() async {
+    if (_closing || !mounted) return;
+    final w = int.tryParse(await _prop('video-params/w')) ?? _player.state.width ?? 0;
+    final h = int.tryParse(await _prop('video-params/h')) ?? _player.state.height ?? 0;
+    if (w <= 0 && h <= 0) return;
+    final a = _player.state.track.audio;
+    final profile = await _prop('current-tracks/audio/codec-profile');
+    final channels = int.tryParse(await _prop('audio-params/channel-count')) ?? a.channelscount ?? 0;
+    final matrix = await _prop('video-params/colormatrix');
+    widget.onQuality?.call(
+      MediaQuality(
+        res: resOf(w, h),
+        width: w,
+        height: h,
+        hdr: hdrOf(transfer: await _prop('video-params/gamma'), dolbyVision: matrix.contains('dolbyvision')),
+        videoCodec: videoCodecName(await _prop('video-format')),
+        audio: audioCodecName(a.codec ?? await _prop('audio-codec-name'), profile: profile, title: a.title ?? ''),
+        channels: channels,
+        source: QualitySource.player,
+      ),
+    );
+  }
+
   /// What the video is and how it is decoded, to compare settings.
   Future<String> _videoInfo() async {
     final native = _player.platform;
@@ -1009,10 +1058,11 @@ class _OwnPlayerScreenState extends State<OwnPlayerScreen> {
     final current = _player.state.track;
     final info = await _videoInfo();
     if (!mounted) return;
-    String label(String? title, String? lang, int i) {
+    String label(String? title, String? lang, int i, {String sound = ''}) {
       final parts = [
         if (lang != null && lang.isNotEmpty) _langName(lang),
         if (title != null && title.isNotEmpty) title,
+        if (sound.isNotEmpty) sound,
       ];
       return parts.isEmpty ? tr('Pista {0}', [i]) : parts.join(' · ');
     }
@@ -1030,12 +1080,13 @@ class _OwnPlayerScreenState extends State<OwnPlayerScreen> {
       builder: (c) => SimpleDialog(
         title: Text(tr('Audio y subtítulos')),
         children: [
-          if (audio.length > 1) ...[
+          // Also with one track: it says what the sound is (2.7.0).
+          if (audio.isNotEmpty) ...[
             _Header(tr('Audio')),
             for (final (i, t) in audio.indexed)
               _TrackTile(
                 selected: t == current.audio,
-                label: label(t.title, t.language, i + 1),
+                label: label(t.title, t.language, i + 1, sound: audioTrackSound(t.codec, t.channelscount, t.title)),
                 onTap: () {
                   _player.setAudioTrack(t);
                   Navigator.pop(c);
@@ -1593,4 +1644,23 @@ class _TrackTile extends StatelessWidget {
     title: Text(label),
     onTap: onTap,
   );
+}
+
+/// How an audio track sounds, for the list of tracks (2.7.0, Jose):
+/// «Dolby Digital Plus 5.1», «AAC estéreo». Empty when mpv does not say.
+/// Nothing already in the track's [title] is repeated.
+String audioTrackSound(String? codec, int? channels, String? title) {
+  final t = (title ?? '').toLowerCase();
+  final name = audioCodecName(codec ?? '', title: title ?? '');
+  final n = channels ?? 0;
+  final ch = switch (n) {
+    0 => '',
+    1 => tr('mono'),
+    2 => tr('estéreo'),
+    _ => channelsLabel(n),
+  };
+  return [
+    if (name != null && !t.contains(name.toLowerCase())) name,
+    if (ch.isNotEmpty && !t.contains(ch.toLowerCase())) ch,
+  ].join(' ');
 }

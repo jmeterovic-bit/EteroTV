@@ -28,6 +28,26 @@ CatalogItem detailsItemOf(LibraryEntry e) => e.kind == Kind.episode
     ? CatalogItem(kind: Kind.series, id: e.seriesId, name: e.seriesName, categoryId: '', icon: e.icon, year: e.year)
     : catalogItemOf(e);
 
+/// The picture and sound marks of a movie or series, for its poster.
+List<String> qualityMarksOf(BuildContext context, CatalogItem item) {
+  final m = context.select<AppState, String>(
+    (s) => (s.qualityFor(item.kind, item.id, name: item.name)?.badges ?? const []).join('|'),
+  );
+  return m.isEmpty ? const [] : m.split('|');
+}
+
+/// [qualityMarksOf] as a widget, for lists built by an item builder.
+class ItemQualityMarks extends StatelessWidget {
+  const ItemQualityMarks(this.item, {super.key});
+  final CatalogItem item;
+
+  @override
+  Widget build(BuildContext context) {
+    final m = qualityMarksOf(context, item);
+    return m.isEmpty ? const SizedBox.shrink() : QualityMarks(m);
+  }
+}
+
 String remainingLabel(LibraryEntry e) {
   final left = e.durationSecs - e.positionSecs;
   final ep = e.kind == Kind.episode ? tr('T{0} E{1} · ', [e.season, e.episode]) : '';
@@ -214,6 +234,9 @@ class _ContinueCardState extends State<ContinueCard> {
                     fit: StackFit.expand,
                     children: [
                       NetImage(e.icon, icon: Icons.movie),
+                      if (context.select<AppState, String>((s) => (s.qualityOfEntry(e)?.badges ?? const []).join('|'))
+                          case final m when m.isNotEmpty)
+                        Positioned(left: 4, bottom: 4, right: 4, child: QualityMarks(m.split('|'))),
                       Center(
                         child: Container(
                           width: 42,
@@ -366,6 +389,7 @@ class PosterCard extends StatelessWidget {
         null => null,
       },
       tagColor: news == NewsKind.season ? newSeasonColor : newEpisodeColor,
+      marks: qualityMarksOf(context, item),
       progress: e != null && e.positionSecs > 0 && !e.watched && e.durationSecs > 0
           ? fraction(e.positionSecs, e.durationSecs)
           : null,

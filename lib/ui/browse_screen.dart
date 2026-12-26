@@ -7,7 +7,7 @@ import '../data/database.dart';
 import '../data/library.dart';
 import '../iptv/xtream.dart';
 import '../state/app_state.dart';
-import 'cards.dart' show showItemMenu, toggleFavoriteWithNote;
+import 'cards.dart' show qualityMarksOf, showItemMenu, toggleFavoriteWithNote;
 import 'movie_screen.dart';
 import 'pin.dart';
 import 'play.dart';
@@ -160,6 +160,7 @@ class _KindSearchState extends State<_KindSearch> {
         _q = q.trim();
         _results = r;
       });
+      st.analyzeQuality(r.where((it) => it.kind != Kind.live).take(40), first: true);
     });
   }
 
@@ -263,7 +264,9 @@ class _ItemsViewState extends State<ItemsView> {
   Future<void> _searchEverywhere() async {
     final st = context.read<AppState>();
     final r = (await st.db.search(_q, kind: kind)).where((it) => !st.isHiddenItem(it)).toList();
-    if (mounted) setState(() => _everywhereResults = r);
+    if (!mounted) return;
+    setState(() => _everywhereResults = r);
+    st.analyzeQuality(r.where((it) => it.kind != Kind.live).take(40), first: true);
   }
 
   static bool _matches(CatalogItem it, List<String> words) {
@@ -615,6 +618,7 @@ class PosterTile extends StatelessWidget {
       image: item.icon,
       icon: item.kind == Kind.series ? Icons.video_library : Icons.movie_outlined,
       badge: e?.favorite == true ? Icons.star : (e?.watched == true ? Icons.check_circle : null),
+      marks: qualityMarksOf(context, item),
       progress: e != null && e.positionSecs > 0 && !e.watched && e.durationSecs > 0
           ? e.positionSecs / e.durationSecs
           : null,

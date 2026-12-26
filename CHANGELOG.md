@@ -1,5 +1,12 @@
 # Cambios
 
+## 2.7.0
+- Calidad de imagen y sonido en películas y series. Las miniaturas muestran marcas chicas abajo a la izquierda: 4K, FHD o HD, HDR o DV (Dolby Vision), ATMOS o DTS:X, 5.1 o 7.1, y CAM en rojo cuando es una copia filmada en el cine (CAM, TS o TC).
+- La ficha de cada película y serie dice «Imagen: 4K · 2160p · HDR10 · HEVC» y «Sonido: Dolby Atmos · 5.1», y de dónde salió el dato: el nombre, los datos del archivo que da el proveedor o lo medido al reproducir en el aparato. En las series vale lo que tienen la mayoría de los capítulos, y cada capítulo muestra sus marcas.
+- De dónde sale: del nombre (muchos proveedores escriben «4K», «HDR», «CAM», «DD+ 5.1»), de los datos del archivo que algunos proveedores mandan en la ficha, y del reproductor propio unos segundos después de empezar el video. Lo que mide el reproductor no se reemplaza por lo que diga el proveedor.
+- Se pregunta solo y de a poco por lo que está en favoritos, Seguir viendo o se reprodujo alguna vez (en cualquier perfil), y por los primeros 40 resultados de cada búsqueda. Cada uno se vuelve a preguntar a las 2 semanas. Queda guardado en el aparato (no se sincroniza: cada aparato pregunta a su proveedor).
+- «Audio y subtítulos»: cada pista de audio dice su formato y canales («Español · Dolby Digital Plus 5.1», «English · AAC estéreo»), también cuando hay una sola.
+
 ## 2.6.1
 - «Seguir viendo en…» con EteroTV en segundo plano (Android): nueva opción en Ajustes → Reproductor, «Recibir «Seguir viendo en…» en segundo plano». Con ella, la TV o el celular aparecen en la lista de los otros aparatos aunque EteroTV no esté en pantalla, y se ponen delante solos al recibir el video. Necesita el permiso de Android «Mostrar sobre otras apps»: la opción abre esa pantalla. En la Fire TV, que no tiene esa pantalla, lo da el script de instalación desde el PC (hay que volver a instalar con él).
 - Si Android cerró EteroTV por llevar mucho rato en segundo plano, el aparato no aparece hasta que se vuelva a abrir.

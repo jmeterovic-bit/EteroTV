@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:http/http.dart' as http;
 
+import '../logic/media_quality.dart';
 import '../ui/i18n.dart';
 
 /// What the user types once: server URL, user name and password.
@@ -146,7 +147,11 @@ class Episode {
     required this.title,
     required this.extension,
     required this.durationSecs,
+    this.quality,
   });
+
+  /// Picture and sound, when the provider says (2.7.0).
+  final MediaQuality? quality;
 
   final String id;
   final int season;
@@ -160,13 +165,22 @@ class SeriesInfo {
   SeriesInfo(this.seasons, this.plot);
   final Map<int, List<Episode>> seasons;
   final String plot;
+
+  /// The quality most episodes share, from the provider's details.
+  MediaQuality? get quality => seriesQuality([
+    for (final l in seasons.values)
+      for (final e in l) e.quality,
+  ]);
 }
 
 class MovieInfo {
-  MovieInfo({required this.durationSecs, required this.plot, required this.tmdbId});
+  MovieInfo({required this.durationSecs, required this.plot, required this.tmdbId, this.quality});
   final int durationSecs;
   final String plot;
   final String tmdbId;
+
+  /// Picture and sound, when the provider says (2.7.0).
+  final MediaQuality? quality;
 }
 
 class XtreamException implements Exception {
@@ -391,6 +405,7 @@ SeriesInfo parseSeriesInfo(dynamic j) {
         title: asStr(e['title']),
         extension: asStr(e['container_extension']),
         durationSecs: parseDuration(info['duration_secs'], info['duration']),
+        quality: qualityFromXtream(info),
       );
       if (ep.id.isEmpty) continue;
       seasons.putIfAbsent(ep.season, () => []).add(ep);
@@ -409,6 +424,7 @@ MovieInfo parseMovieInfo(dynamic j) {
     durationSecs: parseDuration(info['duration_secs'], info['duration']),
     plot: asStr(info['plot'] ?? info['description']),
     tmdbId: asStr(info['tmdb_id']),
+    quality: qualityFromXtream(info),
   );
 }
 
